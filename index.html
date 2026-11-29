@@ -87,6 +87,15 @@ button.chip { font-family: inherit; background: none; cursor: pointer; color: va
 .none { color: var(--muted); }
 .notice { margin-top: 18px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .notice p { margin: 0 0 4px; }
+.overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(8, 20, 26, .55); }
+.overlay[hidden] { display: none !important; }
+.modal { width: 100%; max-width: 420px; background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 12px; padding: 24px 22px 20px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }
+.modal p { margin: 0 0 20px; font-size: 16px; line-height: 1.7; }
+.modal button { width: 100%; min-height: 46px; font: inherit; font-weight: 600; border-radius: 8px; border: 0;
+  background: var(--accent); color: var(--bg); cursor: pointer; }
+.modal button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .cycle.zone { margin-left: 4px; color: var(--ink); background: var(--mark); }
 .code { margin-top: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .chip i { font-style: normal; font-size: 11px; color: var(--muted); margin-right: 5px; font-variant-numeric: tabular-nums; }
@@ -160,6 +169,7 @@ button.chip { font-family: inherit; background: none; cursor: pointer; color: va
   </div>
   <footer class="notice"><p>此網頁僅供參考，顯示金額為商品建議售價。如需優惠價格，請至官方帳號或到店詢問。</p><p>配戴隱形眼鏡須經眼科醫師或合格驗光人員驗光配鏡使用並定期追踪檢查。</p><p>本器材請注意不宜逾時及重覆配戴。</p></footer>
 </div>
+<div id="popup" class="overlay" role="dialog" aria-modal="true" aria-labelledby="popText"><div class="modal"><p id="popText">此網頁僅供參考，顯示金額為商品建議售價。如需優惠價格，請至官方帳號或到店詢問。</p><button id="popOk" type="button">我知道了</button></div></div>
 
 <script type="application/json" id="data">[
 {"cycle":"日拋","brand":"嬌生","name":"嬌生安視優超涵水日拋30片裝 弧度8.5","colors":["透明"],"codes":["A001"],"spec":[["基弧","遠視(弧度9.0),近視(弧度8.5/9.0,未標示均已8.5出貨)"],["直徑","14.2"],["含水量","58%"],["度數","遠視+6.00~+0.50,近視-0.50~-12.00"]],"price":650,"inner":null,"zone":""},
@@ -594,6 +604,15 @@ $('rows').addEventListener('click', e => {
 });
 if (!SHOW_GROUP) document.querySelectorAll('#fSort option[value="gasc"], #fSort option[value="gdesc"]').forEach(o => o.remove());
 $('priceHead').textContent = SHOW_GROUP ? '優惠價／建議售價' : '建議售價';
+const pop = $('popup');
+if (pop) {
+  const closePop = () => { pop.hidden = true; document.body.style.overflow = ''; };
+  document.body.style.overflow = 'hidden';
+  $('popOk').addEventListener('click', closePop);
+  pop.addEventListener('click', e => { if (e.target === pop) closePop(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+  $('popOk').focus();
+}
 render();
 </script>
 
