@@ -85,6 +85,12 @@ button.chip { font-family: inherit; background: none; cursor: pointer; color: va
 .spec .line b { flex: 0 0 5.6em; font-weight: 400; color: var(--muted); }
 .spec .line span { min-width: 0; white-space: pre-line; }
 .none { color: var(--muted); }
+.astig { margin-top: 8px; }
+.astig-label { grid-column: 1 / -1; font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+@media (min-width: 900px) {
+  .controls.astig { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.2fr); align-items: center; }
+  .astig-label { grid-column: auto; padding-right: 4px; }
+}
 .notice { margin-top: 18px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .notice p { margin: 0 0 4px; }
 .overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
@@ -152,6 +158,11 @@ button.chip { font-family: inherit; background: none; cursor: pointer; color: va
         <option value="desc">建議售價：高到低</option>
         <option value="brand">品牌</option>
       </select>
+    </div>
+    <div class="controls astig">
+      <span class="astig-label">散光查詢</span>
+      <select id="fCyl" aria-label="散光度數"></select>
+      <select id="fAx" aria-label="角度"></select>
     </div>
     <div class="status"><span id="count"></span><button class="linkbtn" id="clear" type="button" hidden>清除篩選</button></div>
   </div>
@@ -479,6 +490,34 @@ DATA.forEach((p, i) => {
   p.hay = [p.brand, p.cycle, p.name, p.colors.join(' '), (p.codes || []).join(' '), p.zone || '', p.spec.map(s => s[0] + ' ' + s[1]).join(' ')].join(' ').toLowerCase();
 });
 
+const CYL_ALL = new Set(), AX_ALL = new Set();
+const stripNote = s => s.replace(/[（(][^）)]*[）)]/g, '');
+function cylNums(text) {
+  const out = new Set();
+  (stripNote(text).match(/-?\d+(?:\.\d+)?/g) || []).forEach(t => {
+    let v = Math.abs(parseFloat(t)); if (t.includes('.')) v = Math.round(v * 100); out.add(v);
+  });
+  return out;
+}
+function axNums(text) {
+  const out = new Set(); text = stripNote(text);
+  const rg = /(\d+)\s*[~～]\s*(\d+)/g; let m;
+  while ((m = rg.exec(text))) for (let a = +m[1]; a <= +m[2]; a += 10) out.add(a);
+  text = text.replace(rg, '');
+  (text.match(/\d+/g) || []).forEach(x => out.add(+x));
+  return out;
+}
+DATA.forEach(p => {
+  const get = k => { const e = p.spec.find(s => s[0] === k); return e ? e[1] : ''; };
+  const cy = get('散光度數'), ax = get('角度');
+  p.astig = null;
+  if (!cy && !ax) return;
+  const cl = cy ? cy.split('\n') : [''], al = ax ? ax.split('\n') : [''];
+  const allAx = al.join(' '), allCy = cl.join(' ');
+  p.astig = cl.map((c, i) => ({ cyl: cylNums(c), ax: axNums(al.length === cl.length ? al[i] : allAx) }));
+  if (!cy) p.astig = [{ cyl: cylNums(allCy), ax: axNums(allAx) }];
+  p.astig.forEach(x => { x.cyl.forEach(v => CYL_ALL.add(v)); x.ax.forEach(v => AX_ALL.add(v)); });
+});
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -495,6 +534,11 @@ const featCounts = count(DATA, p => p.feats);
 fillSelect($('fBrand'), '全部品牌', brandCounts);
 fillSelect($('fType'), '全部類型', TYPES.filter(t => typeCounts.has(t)).map(t => [t, typeCounts.get(t)]));
 fillSelect($('fFeat'), '全部特性', FEATS.filter(t => featCounts.has(t)).map(t => [t, featCounts.get(t)]));
+{
+  const num = (a, b) => a - b;
+  $('fCyl').innerHTML = '<option value="">散光度數：全部</option>' + [...CYL_ALL].sort(num).map(v => '<option value="' + v + '">' + v + '度 / -' + (v / 100).toFixed(2) + 'D</option>').join('');
+  $('fAx').innerHTML = '<option value="">角度：全部</option>' + [...AX_ALL].sort(num).map(v => '<option value="' + v + '">' + v + '°</option>').join('');
+}
 $('total').textContent = '共 ' + DATA.length + ' 項產品';
 
 const expanded = new Set();
@@ -561,9 +605,11 @@ function render() {
   hlRe = tokens.length ? new RegExp(tokens.map(reEsc).join('|'), 'gi') : null;
   testRe = tokens.length ? new RegExp(tokens.map(reEsc).join('|'), 'i') : null;
   const b = $('fBrand').value, t = $('fType').value, f = $('fFeat').value, s = $('fSort').value;
+  const sc = $('fCyl').value, sa = $('fAx').value;
 
   let list = DATA.filter(p =>
     (!b || p.brand === b) && (!t || p.type === t) && (!f || p.feats.includes(f)) &&
+    (!(sc || sa) || (p.astig && p.astig.some(x => (!sc || x.cyl.has(+sc)) && (!sa || x.ax.has(+sa))))) &&
     tokens.every(k => p.hay.includes(k)));
 
   const num = v => (typeof v === 'number' ? v : null);
@@ -581,18 +627,20 @@ function render() {
   $('rows').innerHTML = list.map(rowHtml).join('');
   $('empty').hidden = list.length > 0;
   document.querySelector('table').hidden = list.length === 0;
-  const filtered = tokens.length || b || t || f;
-  $('count').textContent = filtered ? '符合 ' + list.length + ' / ' + DATA.length + ' 項' : '顯示全部 ' + DATA.length + ' 項';
+  const filtered = tokens.length || b || t || f || sc || sa;
+  let txt = filtered ? '符合 ' + list.length + ' / ' + DATA.length + ' 項' : '顯示全部 ' + DATA.length + ' 項';
+  if ((sc || sa) && list.length) txt += '・品牌：' + [...new Set(list.map(p => p.brand))].join('、');
+  $('count').textContent = txt;
   $('clear').hidden = !filtered;
 }
 
 function clearAll() {
-  $('q').value = ''; $('fBrand').value = ''; $('fType').value = ''; $('fFeat').value = '';
+  $('q').value = ''; $('fBrand').value = ''; $('fType').value = ''; $('fFeat').value = ''; $('fCyl').value = ''; $('fAx').value = '';
   render(); $('q').focus();
 }
 
 $('q').addEventListener('input', render);
-['fBrand', 'fType', 'fFeat', 'fSort'].forEach(id => $(id).addEventListener('change', render));
+['fBrand', 'fType', 'fFeat', 'fSort', 'fCyl', 'fAx'].forEach(id => $(id).addEventListener('change', render));
 $('clear').addEventListener('click', clearAll);
 $('clear2').addEventListener('click', clearAll);
 $('rows').addEventListener('click', e => {
